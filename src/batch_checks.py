@@ -124,7 +124,159 @@ def batch_rule_base(lot, ctx):
     return {"flag": flag, "type": "L-Z" if flag else "L-NONE", "evidence": evidence}
 
 
-# Add batch_rule_* for the other lot-level types you planned (L-YAW, L-SIZE, L-XY, ...).
+# ---- Lot rules of group 7c. Thresholds come from ket-qua/audit_plan.md, section 2. ----
+
+MIN_BOXES = 5            # a class needs at least this many boxes before a lot rule judges it
+INSIDE_MIN = 0.7         # L-SIZE: share of boxes inside Table 4.3 below this
+GROUND_MAX = 0.3         # L-Z: median |base - ground| above this (m)
+CENTER_MAX = 0.3         # L-XY: median signed centre-to-centroid offset above this (m)
+CENTER_MARGIN = 1.0      # L-XY: footprint grown by this on each side to catch the whole object (m)
+CENTER_MIN_POINTS = 20  # L-XY: only boxes with enough LiDAR points give a usable centroid
+CENTER_CLASSES = ("Car", "Truck", "Bus")
+REVERSE_DEG = 135.0      # L-YAW: Cyclist counted as reversed above this yaw gap to the nearest Car
+REVERSE_RADIUS = 8.0     # L-YAW: nearest Car searched within this radius (m)
+REVERSE_MAX = 0.3        # L-YAW: share of reversed Cyclists above this
+ECODE_MAX = 0.5          # share of a class carrying the same E code above this
+ECODE_TYPE = {"E1": "L-YAW", "E2": "L-Z", "E3": "L-SIZE", "E7": "L-XY"}
+
+
+def by_class(lot):
+    groups = {}
+    for box in lot:
+        groups.setdefault(box["label"], []).append(box)
+    return {cls: group for cls, group in groups.items() if len(group) >= MIN_BOXES}
+
+
+def yaw_gap(a, b):
+    """Smallest angle between two headings, in degrees (0–180)."""
+    d = abs(a - b) % math.tau
+    return math.degrees(min(d, math.tau - d))
+
+
+def object_points(ctx, box):
+    """Non-ground points in the footprint grown by CENTER_MARGIN on each side.
+
+    A shifted box only holds part of its object, so ctx.points_in would see half the shift at most.
+    """
+    pts, u, v = ctx.footprint(box)
+    ground = ctx.ground_z(box)
+    floor = (ground if ground is not None else base(box)) + 0.2
+    keep = ((u <= box["l"] / 2 + CENTER_MARGIN) & (v <= box["w"] / 2 + CENTER_MARGIN)
+            & (pts[:, 2] > floor) & (pts[:, 2] <= box["z"] + box["h"] / 2 + 0.3))
+    return pts[keep]
+
+
+def batch_rule_size(lot, ctx):
+    """L-SIZE: median length/width/height of a class outside Table 4.3, or too few boxes inside it."""
+    evidence, flag = {}, False
+    for cls, group in by_class(lot).items():
+        key = cls.lower()
+        med = {k: round(statistics.median(b[k] for b in group), 2) for k in "lwh"}
+        inside = sum(all(lo <= b[k] <= hi for k, (lo, hi) in zip("lwh", SIZES[cls])) for b in group)
+        share = round(inside / len(group), 2)
+        outside = [k for k, (lo, hi) in zip("lwh", SIZES[cls]) if not lo <= med[k] <= hi]
+        if outside or share < INSIDE_MIN:
+            flag = True
+            evidence[f"median_lwh_{key}"] = [med["l"], med["w"], med["h"]]
+            evidence[f"table_4_3_{key}"] = [list(r) for r in SIZES[cls]]
+            evidence[f"inside_share_{key}"] = share
+            evidence[f"median_outside_{key}"] = outside
+            evidence[f"n_{key}"] = len(group)
+    return {"flag": flag, "type": "L-SIZE" if flag else "L-NONE", "evidence": evidence}
+
+
+def batch_rule_ground(lot, ctx):
+    """L-Z: box base against the LiDAR ground ring around each box, median per class."""
+    evidence, flag = {}, False
+    for cls, group in by_class(lot).items():
+        gaps = []
+        for box in group:
+            ground = ctx.ground_z(box)
+            if ground is not None:
+                gaps.append(base(box) - ground)
+        if len(gaps) < MIN_BOXES:
+            continue
+        median = round(statistics.median(gaps), 3)
+        if abs(median) > GROUND_MAX:
+            flag = True
+            evidence[f"median_base_minus_ground_{cls.lower()}"] = median
+            evidence[f"n_with_ground_{cls.lower()}"] = len(gaps)
+    return {"flag": flag, "type": "L-Z" if flag else "L-NONE", "evidence": evidence}
+
+
+def batch_rule_center(lot, ctx):
+    """L-XY: box centre against the centroid of its own points, as a signed (dx, dy) median per class.
+
+    LiDAR only sees the side of a car facing the sensor, so one box's centroid is always off-centre,
+    but that pull points a different way for every box. A whole-lot shift pulls every box the same way,
+    which is what the signed median keeps.
+    """
+    evidence, flag = {}, False
+    for cls, group in by_class(lot).items():
+        if cls not in CENTER_CLASSES:
+            continue
+        dxs, dys = [], []
+        for box in group:
+            pts = object_points(ctx, box)
+            if len(pts) >= CENTER_MIN_POINTS:
+                dxs.append(box["x"] - float(pts[:, 0].mean()))
+                dys.append(box["y"] - float(pts[:, 1].mean()))
+        if len(dxs) < MIN_BOXES:
+            continue
+        mdx, mdy = statistics.median(dxs), statistics.median(dys)
+        if math.hypot(mdx, mdy) > CENTER_MAX:
+            flag = True
+            key = cls.lower()
+            evidence[f"median_box_minus_centroid_{key}"] = [round(mdx, 3), round(mdy, 3)]
+            evidence[f"median_shift_m_{key}"] = round(math.hypot(mdx, mdy), 3)
+            evidence[f"n_with_points_{key}"] = len(dxs)
+    return {"flag": flag, "type": "L-XY" if flag else "L-NONE", "evidence": evidence}
+
+
+def batch_rule_cyclist_reverse(lot, ctx):
+    """L-YAW hint: share of Cyclists heading opposite (> 135°) to the nearest Car within 8 m.
+
+    Only a hint: a cyclist can ride against traffic. Confirm on the camera at least twice.
+    """
+    reversed_n = paired = 0
+    for box in lot:
+        if box["label"] != "Cyclist":
+            continue
+        cars = [o for o in ctx.neighbors(box, REVERSE_RADIUS) if o["label"] == "Car"]
+        if not cars:
+            continue
+        car = min(cars, key=lambda o: math.hypot(o["x"] - box["x"], o["y"] - box["y"]))
+        paired += 1
+        reversed_n += yaw_gap(box["yaw"], car["yaw"]) > REVERSE_DEG
+    flag = paired >= MIN_BOXES and reversed_n / paired > REVERSE_MAX
+    evidence = {"cyclist_reversed_share": round(reversed_n / paired, 2), "n_cyclist_with_car": paired,
+                "reversed": reversed_n} if flag else {}
+    return {"flag": flag, "type": "L-YAW" if flag else "L-NONE", "evidence": evidence}
+
+
+def batch_rule_ecode_rate(lot, ctx):
+    """Share of each class carrying the same box-rule E code; above 0.5 points to a whole-lot error."""
+    box_rules = [f for n, f in globals().items() if n.startswith("rule_") and callable(f)]
+    hits = {}
+    for cls, group in by_class(lot).items():
+        counts = {}
+        for box in group:
+            for code in {c for rule in box_rules for c in rule(box, ctx)}:
+                counts[code] = counts.get(code, 0) + 1
+        for code, count in counts.items():
+            share = count / len(group)
+            if share > ECODE_MAX:
+                hits.setdefault(ECODE_TYPE.get(code, "L-OTHER"), {})[f"share_{code}_{cls.lower()}"] = (
+                    round(share, 2))
+    if not hits:
+        return {"flag": False, "type": "L-NONE", "evidence": {}}
+    # One result per rule: keep the type with the strongest share, list the rest in evidence.
+    kind = max(hits, key=lambda t: max(hits[t].values()))
+    evidence = dict(hits[kind])
+    for other, values in hits.items():
+        if other != kind:
+            evidence[f"also_{other}"] = values
+    return {"flag": True, "type": kind, "evidence": evidence}
 
 
 def read_lot(path):
@@ -190,8 +342,14 @@ def run(lots):
             if result.get("type") not in LOT_TYPES or not isinstance(result.get("evidence", {}), dict):
                 raise ValueError(f"{rule_name} trả type ngoài {LOT_TYPES} hoặc evidence không phải dict")
             if result.get("flag"):
-                entries.append({"lot": name, "flag": True, "type": result["type"],
-                                "evidence": result.get("evidence", {}), "rule": rule_name})
+                # Several rules may see the same type: keep one entry per type with all their evidence.
+                same = next((e for e in entries if e["type"] == result["type"]), None)
+                if same:
+                    same["evidence"].update(result.get("evidence", {}))
+                    same["rule"] += f", {rule_name}"
+                else:
+                    entries.append({"lot": name, "flag": True, "type": result["type"],
+                                    "evidence": dict(result.get("evidence", {})), "rule": rule_name})
         report.extend(entries or [{"lot": name, "flag": False, "type": "L-NONE", "evidence": {}}])
         table.extend(class_table(name, boxes))
     return report, flags, table
