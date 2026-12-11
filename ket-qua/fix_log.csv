@@ -1,1 +1,5 @@
 lot,scope,class,param,value,reason,n_boxes,before,after,rechecked
+lo6,all,Car+Cyclist+Pedestrian,dz,-0.53,"median day-mat dat Car +0.518 (n=117), Cyclist +0.555 (n=56); E2 share Car 0.71",192,Car +0.518 / Cyc +0.555; share E2 0.71/0.68,Car -0.012 / Cyc +0.025; batch_report_sau_sua chi con co share_E2 Cyclist 0.61 (median da giua phan phoi sach 0.03-0.12),"lo6 s01f43 p1,p2,p3"
+lo4,Car,Car,scale-l/w/h (keep-base),1.16/1.17/1.18,median Car 3.54x1.49x1.27 ngoai Bang 4.3 ca 3 chieu; 0/135 trong bang; Cyclist/Pedestrian binh thuong,135,3.54 x 1.49 x 1.27 m; 0% trong bang,"batch_report_sau_sua L-NONE (median vao bang, dung sai day giu nguyen)","lo4 s02f06 p1,p2,p12"
+lo1,all,Car+Cyclist+Pedestrian,dx/dy,-0.4/+0.4,"fit diem/footprint thap nhat 6 lo (Car 0.51, Cyc 0.22); grid-search dx,dy toi uu fit o (-0.4,+0.4) ca 2 class",220,fit median Car 0.480 / Cyc 0.224,fit qua nguong (batch_rule_fit het co); Car 0.691 / Cyc 0.376 tai diem toi uu,"lo1 s01f29 p3,p4,p5"
+lo1,Cyclist,Cyclist,dz,-0.15,"sau dich xy, median day-mat dat Cyclist 0.315 (cac lo sach 0.03-0.12); truoc dich 0.209",69,+0.315,trong nguong — batch_report_sau_sua lo1 L-NONE,"lo1 s01f29 p4,p5"

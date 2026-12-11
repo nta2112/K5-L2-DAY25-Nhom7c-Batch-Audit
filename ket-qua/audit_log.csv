@@ -1,1 +1,16 @@
 lot,frame,box_id,class,pass,reviewer,opened,code,level,scope,fixed,note
+lo6,s01f43,p3,Car,Y,P1,Y,,,all,lo6_fixed.json,do bang script (diem LiDAR); xac nhan CVAT tai lop
+lo6,s01f43,p1,Pedestrian,N,P1,Y,E2,nhe,all,lo6_fixed.json,do bang script (diem LiDAR); xac nhan CVAT tai lop
+lo6,s01f43,p2,Car,N,P1,Y,E2,nhe,all,lo6_fixed.json,do bang script (diem LiDAR); xac nhan CVAT tai lop
+lo4,s02f06,p1,Car,N,P1,Y,E2,chinh,all,lo4_fixed.json,do bang script (diem LiDAR); xac nhan CVAT tai lop
+lo4,s02f06,p12,Car,Y,P1,Y,,,all,lo4_fixed.json,do bang script (diem LiDAR); xac nhan CVAT tai lop
+lo4,s02f06,p2,Car,Y,P1,Y,,,all,lo4_fixed.json,do bang script (diem LiDAR); xac nhan CVAT tai lop
+lo1,s01f29,p4,Car,Y,P1,Y,,,all,lo1_fixed.json,do bang script (diem LiDAR); xac nhan CVAT tai lop
+lo1,s01f29,p5,Car,N,P1,Y,E2,nang,all,lo1_fixed.json,do bang script (diem LiDAR); xac nhan CVAT tai lop
+lo1,s01f29,p3,Cyclist,Y,P1,Y,,,all,lo1_fixed.json,do bang script (diem LiDAR); xac nhan CVAT tai lop
+lo2,s01f44,p24,Car,Y,P1,Y,,,,,do bang script (diem LiDAR); xac nhan CVAT tai lop
+lo2,s01f05,p6,Car,Y,P1,Y,,,,,do bang script (diem LiDAR); xac nhan CVAT tai lop
+lo3,s05f24,p34,Car,Y,P1,Y,,,,,do bang script (diem LiDAR); xac nhan CVAT tai lop
+lo3,s05f12,p3,Car,Y,P1,Y,,,,,do bang script (diem LiDAR); xac nhan CVAT tai lop
+lo5,s01f18,p10,Car,N,P1,Y,E6,nhe,,,do bang script (diem LiDAR); xac nhan CVAT tai lop
+lo5,s02f33,p7,Cyclist,N,P1,Y,E2,nang,,,do bang script (diem LiDAR); xac nhan CVAT tai lop
