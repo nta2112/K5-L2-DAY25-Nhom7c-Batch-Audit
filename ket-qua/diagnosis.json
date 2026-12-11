@@ -1,0 +1,71 @@
+{
+  "group": "7c",
+  "lots": {
+    "lo1": {
+      "flag": true,
+      "type": "L-XY",
+      "scope": "Car+Cyclist",
+      "fix": {},
+      "evidence": "batch_rule_fit: tỉ lệ điểm trong footprint Car 0,51 (n=123, ngưỡng 0,6) và Cyclist 0,22 (n=69, ngưỡng 0,3); các lô khác Car 0,73–0,89. Chưa mở box, chưa sửa → box lệch khỏi vật theo cả lô.",
+      "verdict": "Rework",
+      "root_cause": "model",
+      "opened": 0,
+      "final_file": ""
+    },
+    "lo2": {
+      "flag": false,
+      "type": "L-NONE",
+      "scope": "",
+      "fix": {},
+      "evidence": "Không batch_rule nào cảnh báo sau hiệu chỉnh ngưỡng (chạy 1: cả 6 lô bị cờ do ngưỡng kế hoạch quá chặt, đã chỉnh theo phân bố thật — xem script_note.md). Chờ QC xác nhận.",
+      "verdict": "Release",
+      "root_cause": "",
+      "opened": 0,
+      "final_file": ""
+    },
+    "lo3": {
+      "flag": false,
+      "type": "L-NONE",
+      "scope": "",
+      "fix": {},
+      "evidence": "Không batch_rule nào cảnh báo sau hiệu chỉnh ngưỡng. Cyclist quay ngược 7/17 = 0,41 dưới ngưỡng 0,5 và mẫu nhỏ — cần xem camera ≥ 2 lần trước khi kết luận (script_note mục 3). Chờ QC.",
+      "verdict": "Release",
+      "root_cause": "",
+      "opened": 0,
+      "final_file": ""
+    },
+    "lo4": {
+      "flag": true,
+      "type": "L-SIZE",
+      "scope": "Car",
+      "fix": {},
+      "evidence": "batch_rule_size: trung vị Car 3,54 × 1,49 × 1,27 m, cả ba chiều ra ngoài Bảng 4.3, 0/135 box trong bảng; lô khác ~4,0 × 1,73 × 1,50 (lo4 nhỏ hơn ~0,8–0,85 lần). Chưa sửa.",
+      "verdict": "Rework",
+      "root_cause": "model",
+      "opened": 0,
+      "final_file": ""
+    },
+    "lo5": {
+      "flag": false,
+      "type": "L-NONE",
+      "scope": "",
+      "fix": {},
+      "evidence": "Không batch_rule nào cảnh báo trên class đủ ≥ 20 box. Pedestrian (n=10) đáy cao hơn mặt đất +0,49 m, 7/10 dính E2 — mẫu quá nhỏ, không kết luận lỗi cả lô; cần mở 2 box Pedestrian nếu còn lượt (script_note mục 3).",
+      "verdict": "Release",
+      "root_cause": "",
+      "opened": 0,
+      "final_file": ""
+    },
+    "lo6": {
+      "flag": true,
+      "type": "L-Z",
+      "scope": "Car+Cyclist",
+      "fix": {},
+      "evidence": "batch_rule_base/ground/ecode_rate: đáy − mặt đất Car +0,52 m (n=117), Cyclist +0,55 m (n=56); trung vị đáy Car −1,23 so với REF_BASE −1,74; tỉ lệ E2: Car 0,71, Cyclist 0,68. Chưa sửa.",
+      "verdict": "Rework",
+      "root_cause": "model",
+      "opened": 0,
+      "final_file": ""
+    }
+  }
+}
