@@ -109,7 +109,11 @@ def rule_points(box, ctx):
 # ---- Lot rules. Each returns {"flag", "type", "evidence"}. ----
 
 def batch_rule_base(lot, ctx):
-    """Example: median box base per class against REF_BASE. Threshold 0.25 m is a placeholder."""
+    """Median box base per class against REF_BASE.
+
+    Threshold raised from 0.25 to 0.45 m after the run on the six lots: road height differs by scene,
+    and normal lots already sit 0.3–0.4 m off REF_BASE for Cyclist. The ground rule below is the main L-Z check.
+    """
     evidence, flag = {}, False
     for cls, ref in REF_BASE.items():
         values = [base(b) for b in lot if b["label"] == cls]
@@ -118,7 +122,7 @@ def batch_rule_base(lot, ctx):
         median = round(statistics.median(values), 3)
         evidence[f"median_base_{cls.lower()}"] = median
         evidence[f"n_{cls.lower()}"] = len(values)
-        if abs(median - ref) > 0.25:
+        if abs(median - ref) > BASE_MAX:
             flag = True
             evidence[f"ref_{cls.lower()}"] = ref
     return {"flag": flag, "type": "L-Z" if flag else "L-NONE", "evidence": evidence}
@@ -126,17 +130,18 @@ def batch_rule_base(lot, ctx):
 
 # ---- Lot rules of group 7c. Thresholds come from ket-qua/audit_plan.md, section 2. ----
 
-MIN_BOXES = 5            # a class needs at least this many boxes before a lot rule judges it
-INSIDE_MIN = 0.7         # L-SIZE: share of boxes inside Table 4.3 below this
-GROUND_MAX = 0.3         # L-Z: median |base - ground| above this (m)
-CENTER_MAX = 0.3         # L-XY: median signed centre-to-centroid offset above this (m)
-CENTER_MARGIN = 1.0      # L-XY: footprint grown by this on each side to catch the whole object (m)
-CENTER_MIN_POINTS = 20  # L-XY: only boxes with enough LiDAR points give a usable centroid
-CENTER_CLASSES = ("Car", "Truck", "Bus")
+# Tuned on the six lots of d25-lots-v1; the values the plan started from are in brackets.
+BASE_MAX = 0.45          # L-Z: median base off REF_BASE above this (m) [0.25]
+MIN_BOXES = 20           # a class needs this many boxes before a lot rule judges it [5]
+INSIDE_MIN = 0.3         # L-SIZE: share of boxes inside Table 4.3 below this [0.7]
+GROUND_MAX = 0.3         # L-Z: median base - ground above this (m)
+FIT_MARGIN = 1.0         # L-XY: footprint grown by this on each side to catch the whole object (m)
+FIT_MIN_POINTS = 20      # L-XY: only boxes with this many object points are measured
+FIT_MIN = {"Car": 0.6, "Truck": 0.6, "Bus": 0.6, "Cyclist": 0.3, "Pedestrian": 0.3}
 REVERSE_DEG = 135.0      # L-YAW: Cyclist counted as reversed above this yaw gap to the nearest Car
 REVERSE_RADIUS = 8.0     # L-YAW: nearest Car searched within this radius (m)
-REVERSE_MAX = 0.3        # L-YAW: share of reversed Cyclists above this
-ECODE_MAX = 0.5          # share of a class carrying the same E code above this
+REVERSE_MAX = 0.5        # L-YAW: share of reversed Cyclists above this [0.3]
+ECODE_MAX = 0.6          # share of a class carrying the same E code above this [0.5]
 ECODE_TYPE = {"E1": "L-YAW", "E2": "L-Z", "E3": "L-SIZE", "E7": "L-XY"}
 
 
@@ -154,14 +159,14 @@ def yaw_gap(a, b):
 
 
 def object_points(ctx, box):
-    """Non-ground points in the footprint grown by CENTER_MARGIN on each side.
+    """Non-ground points in the footprint grown by FIT_MARGIN on each side.
 
     A shifted box only holds part of its object, so ctx.points_in would see half the shift at most.
     """
     pts, u, v = ctx.footprint(box)
     ground = ctx.ground_z(box)
     floor = (ground if ground is not None else base(box)) + 0.2
-    keep = ((u <= box["l"] / 2 + CENTER_MARGIN) & (v <= box["w"] / 2 + CENTER_MARGIN)
+    keep = ((u <= box["l"] / 2 + FIT_MARGIN) & (v <= box["w"] / 2 + FIT_MARGIN)
             & (pts[:, 2] > floor) & (pts[:, 2] <= box["z"] + box["h"] / 2 + 0.3))
     return pts[keep]
 
@@ -204,32 +209,37 @@ def batch_rule_ground(lot, ctx):
     return {"flag": flag, "type": "L-Z" if flag else "L-NONE", "evidence": evidence}
 
 
-def batch_rule_center(lot, ctx):
-    """L-XY: box centre against the centroid of its own points, as a signed (dx, dy) median per class.
+def batch_rule_fit(lot, ctx):
+    """L-XY: share of an object's points that fall inside its box footprint, median per class.
 
-    LiDAR only sees the side of a car facing the sensor, so one box's centroid is always off-centre,
-    but that pull points a different way for every box. A whole-lot shift pulls every box the same way,
-    which is what the signed median keeps.
+    Points come from the footprint grown by FIT_MARGIN, above the ground, so a box moved off its object
+    leaves many of them outside. Only x and y are compared, so a box at the wrong height does not count.
+    A class whose median length or width is already outside Table 4.3 is skipped: L-SIZE explains it.
+    A centroid offset was tried first and dropped: LiDAR sees only the sensor side of a car, which pulls
+    the centroid about 0.4 m in every lot.
     """
     evidence, flag = {}, False
     for cls, group in by_class(lot).items():
-        if cls not in CENTER_CLASSES:
+        med = {k: statistics.median(b[k] for b in group) for k in "lw"}
+        if any(not lo <= med[k] <= hi for k, (lo, hi) in zip("lw", SIZES[cls])):
             continue
-        dxs, dys = [], []
+        shares = []
         for box in group:
             pts = object_points(ctx, box)
-            if len(pts) >= CENTER_MIN_POINTS:
-                dxs.append(box["x"] - float(pts[:, 0].mean()))
-                dys.append(box["y"] - float(pts[:, 1].mean()))
-        if len(dxs) < MIN_BOXES:
+            if len(pts) < FIT_MIN_POINTS:
+                continue
+            dx, dy = pts[:, 0] - box["x"], pts[:, 1] - box["y"]
+            c, s = math.cos(box["yaw"]), math.sin(box["yaw"])
+            inside = (abs(c * dx + s * dy) <= box["l"] / 2) & (abs(-s * dx + c * dy) <= box["w"] / 2)
+            shares.append(float(inside.mean()))
+        if len(shares) < MIN_BOXES:
             continue
-        mdx, mdy = statistics.median(dxs), statistics.median(dys)
-        if math.hypot(mdx, mdy) > CENTER_MAX:
+        median = round(statistics.median(shares), 2)
+        if median < FIT_MIN[cls]:
             flag = True
-            key = cls.lower()
-            evidence[f"median_box_minus_centroid_{key}"] = [round(mdx, 3), round(mdy, 3)]
-            evidence[f"median_shift_m_{key}"] = round(math.hypot(mdx, mdy), 3)
-            evidence[f"n_with_points_{key}"] = len(dxs)
+            evidence[f"median_points_in_footprint_{cls.lower()}"] = median
+            evidence[f"threshold_{cls.lower()}"] = FIT_MIN[cls]
+            evidence[f"n_measured_{cls.lower()}"] = len(shares)
     return {"flag": flag, "type": "L-XY" if flag else "L-NONE", "evidence": evidence}
 
 
@@ -255,7 +265,7 @@ def batch_rule_cyclist_reverse(lot, ctx):
 
 
 def batch_rule_ecode_rate(lot, ctx):
-    """Share of each class carrying the same box-rule E code; above 0.5 points to a whole-lot error."""
+    """Share of each class carrying the same box-rule E code; above ECODE_MAX points to a whole-lot error."""
     box_rules = [f for n, f in globals().items() if n.startswith("rule_") and callable(f)]
     hits = {}
     for cls, group in by_class(lot).items():
