@@ -1,6 +1,6 @@
 # TEAM · Day 25
 
-- Mã nhóm:
+- Mã nhóm: 7c
 - Lớp:
 
 Mỗi người có một mã vai `P1` … `P5`; dùng đúng mã này trong mọi nhật ký. T4 có 3 vòng, sau mỗi vòng lô chuyển sang người kế tiếp, nên mỗi lô qua 3 người. `lo1` … `lo6` trong bảng là 6 lô; số lô trong ô là lô bạn phụ trách ở vòng đó.
@@ -11,7 +11,10 @@ Mỗi người một dòng. Giữ nguyên cột MSSV vì `labkit` đối chiếu
 
 | MSSV | Họ và tên | Mã vai | Phần việc |
 | --- | --- | --- | --- |
-| | | | |
+| | An | P1 | Hướng dẫn: kế hoạch `audit_plan.md`, mã lỗi, luật quyết định, `decision.md`, `diagnosis.json`; giữ lo1, lo2 |
+| | Phong | P2 | Script: `batch_checks.py`, `fix_lot.py`; máy chung, giữ lo3, lo4 |
+| | Duy Anh | P3 | Nhật ký: `audit_log.csv`, `fix_log.csv`, ngân sách 40 lượt, `model_defect_report.md`, phiếu lỗi; làm T1, giữ lo5 |
+| | Việt Anh | P4 | QC: `qc.csv` ≥ 60 box, slide `present.pdf`, nhắc giờ, đổi vòng; giữ lo6 |
 
 ## Chia vòng
 
@@ -41,10 +44,9 @@ Mỗi người một dòng. Giữ nguyên cột MSSV vì `labkit` đối chiếu
 
 | Vai trò | Thành viên |
 | --- | --- |
-| Phụ trách hướng dẫn: kế hoạch, mã lỗi, luật quyết định, nguyên nhân gốc | |
-| Phụ trách script: `batch_checks.py`, `fix_lot.py` | |
-| Phụ trách nhật ký: nhật ký mở box và sửa, ngân sách, báo cáo lỗi model, phiếu lỗi | |
-| Phụ trách QC: QC ≥ 60 box, `qc.csv`, `decision.md` | |
-| Thành viên thứ 5: nhắc giờ, đổi vòng, tên tệp, slide | |
+| Phụ trách hướng dẫn: kế hoạch, mã lỗi, luật quyết định, nguyên nhân gốc | An (P1) |
+| Phụ trách script: `batch_checks.py`, `fix_lot.py` | Phong (P2) |
+| Phụ trách nhật ký: nhật ký mở box và sửa, ngân sách, báo cáo lỗi model, phiếu lỗi | Duy Anh (P3) |
+| Phụ trách QC: QC ≥ 60 box, `qc.csv`, `decision.md` | Việt Anh (P4) |
 
 Làm lô nào thì ngồi máy giữ task của lô đó; máy chung giữ đủ 6 lô (xem [RULES](RULES.md)). Mỗi người ghi một quyết định mình đã đổi sau khi mở box, đưa vào slide 4.
